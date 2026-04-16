@@ -1,50 +1,42 @@
-# Welcome to your Expo app 👋
+# Unfold - Skill Learning Platform
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Unfold is a short-form skill learning app (Instagram-style feed, skill tags, and learning insights).
 
-## Get started
+## Local app setup
 
 1. Install dependencies
-
    ```bash
    npm install
    ```
-
-2. Start the app
-
+2. Copy env template
+   ```bash
+   cp .env.example .env
+   ```
+3. Add your Supabase values in `.env`
+4. Start app
    ```bash
    npx expo start
    ```
 
-In the output, you'll find options to open the app in a
+## Supabase setup
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+1. Create a Supabase project
+2. Run SQL migration from:
+   - `supabase/migrations/202604090001_init_unfold.sql`
+3. Create a storage bucket named `videos`
+4. Set storage policies:
+   - public read for feed assets
+   - authenticated users can upload to their own folder (`auth.uid()`)
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## Current architecture
 
-## Get a fresh project
+- **Frontend:** Expo Router + React Native
+- **Backend:** Supabase Postgres + RLS
+- **Auth:** Supabase Auth
+- **Storage:** Supabase Storage (S3-compatible object storage model)
+- **Analytics source:** `learning_sessions` table
 
-When you're ready, run:
+## Notes
 
-```bash
-npm run reset-project
-```
-
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- If Supabase env vars are missing, feed and insights fall back to local seed data so the app still runs.
+- Primary app screens are under `app/(tabs)`.

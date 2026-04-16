@@ -1,4 +1,5 @@
 import { Tabs } from 'expo-router'
+import { Ionicons } from '@expo/vector-icons'
 
 import HomeActive from '../../assets/icons/home-active.svg'
 import Home from '../../assets/icons/home.svg'
@@ -38,6 +39,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="search"
         options={{
+          title: 'Discover',
           tabBarIcon: ({ focused }) =>
             focused ? (
               <SearchActive width={24} height={24} />
@@ -48,8 +50,23 @@ export default function TabLayout() {
       />
 
       <Tabs.Screen
+        name="create"
+        options={{
+          title: 'Create',
+          tabBarIcon: ({ focused }) => (
+            <Ionicons
+              name={focused ? 'add-circle' : 'add-circle-outline'}
+              size={24}
+              color={focused ? '#111' : '#666'}
+            />
+          ),
+        }}
+      />
+
+      <Tabs.Screen
         name="insights"
         options={{
+          title: 'Insights',
           tabBarIcon: ({ focused }) =>
             focused ? (
               <InsightsActive width={24} height={24} />
@@ -62,6 +79,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="profile"
         options={{
+          title: 'Profile',
           tabBarIcon: ({ focused }) =>
             focused ? (
               <ProfileActive width={24} height={24} />

@@ -9,7 +9,14 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Unfold needs access to your library so you can upload skill videos.",
+        "NSPhotoLibraryAddUsageDescription": "Unfold saves processed media to your library when needed.",
+        "NSAppleMusicUsageDescription": "Unfold uses media access for uploads when needed.",
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "bundleIdentifier": "com.abhimanyunarang.unfold"
     },
     "android": {
       "adaptiveIcon": {
@@ -43,6 +50,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "95db7c3e-aee6-4751-bd7e-86a2a72a54f2"
+      }
     }
   }
 }
