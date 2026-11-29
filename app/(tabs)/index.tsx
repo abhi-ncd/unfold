@@ -8,7 +8,7 @@ import type { SkillPost } from '@/lib/learning'
 import { colors, space, type } from '@/styles/theme'
 import { useIsFocused, useRouter } from 'expo-router'
 import { useCallback, useMemo, useState } from 'react'
-import { ActivityIndicator, FlatList, RefreshControl, ScrollView, Text, View, type ListViewToken as ViewToken } from 'react-native'
+import { ActivityIndicator, FlatList, Platform, RefreshControl, ScrollView, Text, View, type ListRenderItem, type ListViewToken as ViewToken } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 
 const VIEWABILITY = { itemVisiblePercentThreshold: 60 }
@@ -39,6 +39,11 @@ export default function Home() {
   const openPost = useCallback((p: SkillPost) => router.push({ pathname: '/reel/[id]', params: { id: p.id, tag } }), [router, tag])
   const openUser = useCallback((p: SkillPost) => router.push(`/user/${encodeURIComponent(p.user)}`), [router])
   const openTag = useCallback((t: string) => router.push(`/skill/${t}`), [router])
+
+  const renderItem: ListRenderItem<SkillPost> = useCallback(
+    ({ item }) => <PostCard post={item} active={focused && activeId === item.id} onOpen={openPost} onPressUser={openUser} onPressTag={openTag} />,
+    [focused, activeId, openPost, openUser, openTag],
+  )
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true)
@@ -75,9 +80,8 @@ export default function Home() {
         data={posts}
         keyExtractor={(p) => p.id}
         ListHeaderComponent={header}
-        renderItem={({ item }) => (
-          <PostCard post={item} active={focused && activeId === item.id} onOpen={openPost} onPressUser={openUser} onPressTag={openTag} />
-        )}
+        renderItem={renderItem}
+        extraData={activeId}
         ListEmptyComponent={
           loading ? (
             <ActivityIndicator color={colors.accent} style={{ marginTop: space.xxxl }} />
@@ -95,8 +99,11 @@ export default function Home() {
         viewabilityConfig={VIEWABILITY}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
         contentContainerStyle={{ paddingBottom: space.xl }}
-        windowSize={5}
-        removeClippedSubviews
+        initialNumToRender={3}
+        maxToRenderPerBatch={3}
+        windowSize={7}
+        // Clipping unmounts native video views on iOS and causes a black flash, so only Android uses it.
+        removeClippedSubviews={Platform.OS === 'android'}
         showsVerticalScrollIndicator={false}
       />
     </SafeAreaView>
