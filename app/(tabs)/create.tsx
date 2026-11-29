@@ -3,7 +3,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useSkills } from '@/context/SkillsContext'
 import { base64ToArrayBuffer } from '@/lib/base64ToArrayBuffer'
 import { isSupabaseConfigured, supabase } from '@/lib/supabase'
-import { ResizeMode, Video } from 'expo-av'
+import VideoPlayer from '@/components/ui/VideoPlayer'
 import * as DocumentPicker from 'expo-document-picker'
 import { File as ExpoFile } from 'expo-file-system'
 import * as FileSystem from 'expo-file-system/legacy'
@@ -394,12 +394,11 @@ export default function CreateScreen() {
 
         {localVideoUri ? (
           <View style={{ borderRadius: 12, overflow: 'hidden', backgroundColor: '#000' }}>
-            <Video
-              source={{ uri: localVideoUri }}
+            <VideoPlayer
+              uri={localVideoUri}
               style={{ width: '100%', aspectRatio: 4 / 3 }}
-              resizeMode={ResizeMode.COVER}
               shouldPlay={false}
-              useNativeControls
+              nativeControls
               isMuted={false}
             />
           </View>

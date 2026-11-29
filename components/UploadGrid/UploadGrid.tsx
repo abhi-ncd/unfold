@@ -1,4 +1,4 @@
-import { ResizeMode, Video } from 'expo-av'
+import VideoPlayer from '@/components/ui/VideoPlayer'
 import { FlatList, Image, Pressable, Text, View } from 'react-native'
 
 const isVideoUrl = (uri: string) => /\.(mp4|mov|m4v|webm)(\?|$)/i.test(uri)
@@ -29,13 +29,11 @@ export default function UploadGrid({
           style={{ width: '33%', aspectRatio: 1, padding: 2 }}
         >
           {isVideoUrl(item.video ?? item.image) ? (
-            <Video
-              source={{ uri: item.video ?? item.image }}
+            <VideoPlayer
+              uri={item.video ?? item.image}
               style={{ width: '100%', height: '100%', backgroundColor: '#000' }}
-              resizeMode={ResizeMode.COVER}
               shouldPlay={false}
               isMuted
-              useNativeControls={false}
             />
           ) : (
             <Image source={{ uri: item.image }} style={{ width: '100%', height: '100%' }} />

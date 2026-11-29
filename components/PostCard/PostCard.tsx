@@ -1,7 +1,7 @@
 import { useSkills } from '@/context/SkillsContext'
 import { useVideoEngagement } from '@/hooks/useVideoEngagement'
 import { Ionicons } from '@expo/vector-icons'
-import { ResizeMode, Video } from 'expo-av'
+import VideoPlayer from '@/components/ui/VideoPlayer'
 import { useEffect, useState } from 'react'
 import { Alert, FlatList, Image, Modal, Pressable, Text, TextInput, TouchableOpacity, View } from 'react-native'
 import { styles } from './PostCard.styles'
@@ -115,18 +115,7 @@ export default function PostCard({
       <Pressable onPress={onOpen} disabled={!onOpen}>
         {video ? (
           <View>
-            <Video
-              source={{ uri: video }}
-              style={styles.image}
-              resizeMode={ResizeMode.COVER}
-              shouldPlay={active}
-              isLooping
-              isMuted={muted}
-              useNativeControls={false}
-              onError={() => {
-                // keep feed stable on playback errors
-              }}
-            />
+            <VideoPlayer uri={video} style={styles.image} shouldPlay={active} isLooping isMuted={muted} />
             <TouchableOpacity style={styles.muteChip} onPress={() => setMuted((m) => !m)}>
               <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={14} color="#fff" />
               <Text style={styles.muteChipText}>{muted ? 'Muted' : 'Sound'}</Text>

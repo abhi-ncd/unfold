@@ -1,8 +1,8 @@
 import { useSkills } from '@/context/SkillsContext'
 import { useVideoEngagement } from '@/hooks/useVideoEngagement'
 import { Ionicons } from '@expo/vector-icons'
-import { ResizeMode, Video } from 'expo-av'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import VideoPlayer from '@/components/ui/VideoPlayer'
+import { useEffect, useMemo, useState } from 'react'
 import { Alert, FlatList, Modal, Pressable, Text, TextInput, TouchableOpacity, View } from 'react-native'
 
 type Props = {
@@ -31,7 +31,6 @@ export default function ReelCard({
   active,
 }: Props) {
   const { hashtagForSlug } = useSkills()
-  const videoRef = useRef<Video | null>(null)
   const [muted, setMuted] = useState(true)
   const [commentOpen, setCommentOpen] = useState(false)
   const [commentMode, setCommentMode] = useState<'view' | 'add'>('view')
@@ -101,23 +100,13 @@ export default function ReelCard({
   return (
     <View style={{ height, backgroundColor: '#000' }}>
       {canPlay ? (
-        <Video
-          ref={(ref) => {
-            videoRef.current = ref
-          }}
-          source={{ uri: videoUrl! }}
+        <VideoPlayer
+          uri={videoUrl!}
           style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-          resizeMode={ResizeMode.COVER}
           isLooping
           shouldPlay={active}
           isMuted={muted}
-          useNativeControls={false}
-          posterSource={posterUrl ? { uri: posterUrl } : undefined}
-          posterStyle={{ resizeMode: 'cover' }}
-          usePoster={!active}
-          onError={() => {
-            // swallow playback errors to avoid crashing the feed
-          }}
+          posterUri={posterUrl}
         />
       ) : (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
