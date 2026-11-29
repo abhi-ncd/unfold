@@ -34,11 +34,14 @@ export default function VideoPlayer({
 
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing })
 
+  // expo-video players are imperative objects; setting their props is the documented API.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
     player.loop = isLooping
   }, [player, isLooping])
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
     player.muted = isMuted
   }, [player, isMuted])
 

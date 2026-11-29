@@ -1,269 +1,131 @@
+import { SkillField, SkillPicker } from '@/components/SkillPicker'
+import { Screen } from '@/components/ui/Screen'
+import { Avatar, Button, Card, Divider, Pill, TextField } from '@/components/ui/kit'
 import { useAuth } from '@/context/AuthContext'
-import { useSkills } from '@/context/SkillsContext'
-import { supabase } from '@/lib/supabase'
-import { File as ExpoFile } from 'expo-file-system'
+import { saveMyProfile, uploadAvatar, type Profile } from '@/lib/api'
+import { emit } from '@/lib/events'
+import { colors, space, type } from '@/styles/theme'
+import { Ionicons } from '@expo/vector-icons'
+import Constants from 'expo-constants'
 import * as ImagePicker from 'expo-image-picker'
 import { useRouter } from 'expo-router'
-import { useEffect, useMemo, useState } from 'react'
-import { Alert, FlatList, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { useState } from 'react'
+import { Alert, Pressable, Text, View } from 'react-native'
 
-export default function SettingsScreen() {
-  const { session, signOut } = useAuth()
-  const { skills } = useSkills()
+export default function Settings() {
+  const { profile } = useAuth()
+  if (!profile) return null
+  // Re-mount the form when the saved profile changes so fields start from it.
+  return <SettingsForm key={`${profile.id}:${profile.username}:${profile.avatarUrl}`} profile={profile} />
+}
+
+function SettingsForm({ profile }: { profile: Profile }) {
   const router = useRouter()
-  const [username, setUsername] = useState('')
-  const [bio, setBio] = useState('')
-  const [avatarUrl, setAvatarUrl] = useState('')
-  const [primary, setPrimary] = useState<string[]>([])
-  const [explore, setExplore] = useState<string[]>([])
-  const [skillQuery, setSkillQuery] = useState('')
-  const [pickerKind, setPickerKind] = useState<'primary' | 'explore' | null>(null)
+  const { userId, demo, plus, signOut, session } = useAuth()
+  const [username, setUsername] = useState(profile.username)
+  const [bio, setBio] = useState(profile.bio)
+  const [primary, setPrimary] = useState<string[]>(profile.interestsPrimary)
+  const [explore, setExplore] = useState<string[]>(profile.interestsExplore)
+  const [picker, setPicker] = useState<'primary' | 'explore' | null>(null)
   const [saving, setSaving] = useState(false)
-  const [uploadingAvatar, setUploadingAvatar] = useState(false)
-  const filteredSkills = useMemo(() => {
-    const q = skillQuery.trim().toLowerCase()
-    if (!q) return skills
-    return skills.filter((s) => s.slug.includes(q) || s.name.toLowerCase().includes(q))
-  }, [skills, skillQuery])
+  const [uploading, setUploading] = useState(false)
 
-  useEffect(() => {
-    const load = async () => {
-      if (!session?.user?.id) return
-      const { data } = await supabase
-        .from('profiles')
-        .select('username,bio,avatar_url,interests_primary,interests_explore')
-        .eq('id', session.user.id)
-        .maybeSingle()
-      if (!data) return
-      setUsername(data.username ?? '')
-      setBio(data.bio ?? '')
-      setAvatarUrl(data.avatar_url ?? '')
-      setPrimary(data.interests_primary ?? [])
-      setExplore(data.interests_explore ?? [])
-    }
-    void load()
-  }, [session?.user?.id])
-
-  const toggle = (slug: string, kind: 'primary' | 'explore') => {
-    const set = kind === 'primary' ? setPrimary : setExplore
-    set((prev) => (prev.includes(slug) ? prev.filter((s) => s !== slug) : [...prev, slug]))
-  }
-  const selected = pickerKind === 'explore' ? explore : primary
-  const toggleInPicker = (slug: string) => {
-    if (!pickerKind) return
-    toggle(slug, pickerKind)
-  }
+  const dirty =
+    (username.trim().toLowerCase() !== profile.username ||
+      bio !== profile.bio ||
+      primary.join() !== profile.interestsPrimary.join() ||
+      explore.join() !== profile.interestsExplore.join())
 
   const save = async () => {
-    if (!session?.user?.id) return
-    setSaving(true)
-    const { error } = await supabase
-      .from('profiles')
-      .update({
-        username: username.trim().toLowerCase(),
-        bio: bio.trim() || null,
-        avatar_url: avatarUrl || null,
-        interests_primary: primary,
-        interests_explore: explore,
-      })
-      .eq('id', session.user.id)
-    setSaving(false)
-    if (error) {
-      Alert.alert('Save failed', error.message)
+    if (!userId) return
+    if (primary.length === 0) {
+      Alert.alert('Pick at least one interest', 'Your feed needs somewhere to start.')
       return
     }
-    Alert.alert('Saved', 'Profile settings updated.')
+    setSaving(true)
+    try {
+      await saveMyProfile(userId, { username, bio, interestsPrimary: primary, interestsExplore: explore })
+      emit('profile')
+      router.back()
+    } catch (e) {
+      Alert.alert('Not saved', e instanceof Error ? e.message : 'Try again.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const pickAvatar = async () => {
-    if (!session?.user?.id) return
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.9,
-    })
-    if (result.canceled || !result.assets?.[0]?.uri) return
-    const asset = result.assets[0]
-    setUploadingAvatar(true)
+    if (!userId) return
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.8 })
+    if (res.canceled || !res.assets[0]) return
+    const a = res.assets[0]
+    setUploading(true)
     try {
-      const ext = (asset.fileName?.split('.').pop() || 'jpg').toLowerCase()
-      const path = `${session.user.id}/avatars/${Date.now()}.${ext}`
-      const bytes = await new ExpoFile(asset.uri).arrayBuffer()
-      const contentType = ext === 'png' ? 'image/png' : 'image/jpeg'
-      const { error: upErr } = await supabase.storage.from('videos').upload(path, bytes, {
-        contentType,
-        upsert: true,
-      })
-      if (upErr) throw upErr
-      const url = supabase.storage.from('videos').getPublicUrl(path).data.publicUrl
-      const { error: profileErr } = await supabase
-        .from('profiles')
-        .update({ avatar_url: url })
-        .eq('id', session.user.id)
-      if (profileErr) throw profileErr
-      setAvatarUrl(url)
-      Alert.alert('Updated', 'Profile picture updated.')
-    } catch (error: any) {
-      Alert.alert('Upload failed', error?.message ?? 'Could not update profile picture.')
+      await uploadAvatar(userId, a.uri, (a.fileName?.split('.').pop() ?? 'jpg').toLowerCase())
+      emit('profile')
+    } catch (e) {
+      Alert.alert('Photo not updated', e instanceof Error ? e.message : 'Try again.')
     } finally {
-      setUploadingAvatar(false)
+      setUploading(false)
     }
   }
 
+  const confirmSignOut = () =>
+    Alert.alert(demo ? 'Leave the demo?' : 'Sign out?', demo ? 'Your demo posts, journal and progress on this phone will be cleared.' : undefined, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: demo ? 'Leave demo' : 'Sign out', style: 'destructive', onPress: () => void signOut() },
+    ])
+
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }} edges={['top', 'bottom']}>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 28 }}>
-        <Pressable onPress={() => router.back()}>
-          <Text style={{ fontWeight: '700' }}>Back</Text>
-        </Pressable>
-        <Text style={{ fontSize: 24, fontWeight: '800' }}>Settings</Text>
-        <Text style={{ fontWeight: '700' }}>Profile photo</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          {avatarUrl ? (
-            <Image source={{ uri: avatarUrl }} style={{ width: 64, height: 64, borderRadius: 32 }} />
-          ) : (
-            <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: '#eee' }} />
-          )}
-          <Pressable
-            onPress={pickAvatar}
-            disabled={uploadingAvatar}
-            style={{ borderWidth: 1, borderColor: '#ddd', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 }}
-          >
-            <Text style={{ fontWeight: '700' }}>{uploadingAvatar ? 'Uploading...' : 'Edit profile pic'}</Text>
-          </Pressable>
-        </View>
-
-        <Text style={{ fontWeight: '700' }}>Username</Text>
-        <TextInput
-          value={username}
-          onChangeText={setUsername}
-          autoCapitalize="none"
-          placeholder="username"
-          placeholderTextColor="#999"
-          style={{ borderWidth: 1, borderColor: '#ddd', borderRadius: 10, padding: 12, color: '#111' }}
-        />
-
-        <Text style={{ fontWeight: '700' }}>Bio</Text>
-        <TextInput
-          value={bio}
-          onChangeText={setBio}
-          placeholder="About you"
-          placeholderTextColor="#999"
-          style={{ borderWidth: 1, borderColor: '#ddd', borderRadius: 10, padding: 12, color: '#111' }}
-        />
-        <Text style={{ fontWeight: '700', marginTop: 8 }}>Interests</Text>
-        <Pressable
-          onPress={() => {
-            setPickerKind('primary')
-            setSkillQuery('')
-          }}
-          style={{ borderWidth: 1, borderColor: '#ddd', borderRadius: 10, padding: 12 }}
-        >
-          <Text style={{ color: '#666' }}>
-            {primary.length > 0
-              ? primary
-                  .map((slug) => skills.find((s) => s.slug === slug)?.name ?? slug)
-                  .join('  ')
-              : 'Pick one or more interests'}
-          </Text>
-        </Pressable>
-
-        <Text style={{ fontWeight: '700', marginTop: 8 }}>Explore nearby</Text>
-        <Pressable
-          onPress={() => {
-            setPickerKind('explore')
-            setSkillQuery('')
-          }}
-          style={{ borderWidth: 1, borderColor: '#ddd', borderRadius: 10, padding: 12 }}
-        >
-          <Text style={{ color: '#666' }}>
-            {explore.length > 0
-              ? explore
-                  .map((slug) => skills.find((s) => s.slug === slug)?.name ?? slug)
-                  .join('  ')
-              : 'Optional: pick skills to discover'}
-          </Text>
-        </Pressable>
-
-        <Pressable
-          onPress={save}
-          disabled={saving}
-          style={{ backgroundColor: '#111', borderRadius: 10, padding: 13, alignItems: 'center' }}
-        >
-          <Text style={{ color: '#fff', fontWeight: '700' }}>{saving ? 'Saving...' : 'Save settings'}</Text>
-        </Pressable>
-
-        <Pressable
-          onPress={signOut}
-          style={{ borderWidth: 1, borderColor: '#ddd', borderRadius: 10, padding: 13, alignItems: 'center' }}
-        >
-          <Text style={{ fontWeight: '700' }}>Sign Out</Text>
-        </Pressable>
-      </ScrollView>
-      <Modal visible={pickerKind !== null} animationType="slide" onRequestClose={() => setPickerKind(null)}>
-        <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }} edges={['bottom']}>
-          <View
-            style={{
-              paddingHorizontal: 16,
-              paddingTop: 52,
-              paddingBottom: 10,
-              flexDirection: 'row',
-              justifyContent: 'flex-end',
-            }}
-          >
-            <Pressable
-              onPress={() => setPickerKind(null)}
-              hitSlop={12}
-              style={{ minHeight: 36, justifyContent: 'center', paddingHorizontal: 8 }}
-            >
-              <Text style={{ fontWeight: '800' }}>Done</Text>
-            </Pressable>
+    <Screen back title="Settings">
+      <View style={{ alignItems: 'center', gap: space.sm }}>
+        <Pressable onPress={pickAvatar} disabled={uploading} accessibilityLabel="Change profile photo">
+          <Avatar uri={profile.avatarUrl} name={profile.username} size={96} />
+          <View style={{ position: 'absolute', right: 0, bottom: 0, backgroundColor: colors.accent, borderRadius: 16, padding: 7, borderWidth: 3, borderColor: colors.bg }}>
+            <Ionicons name={uploading ? 'hourglass-outline' : 'camera'} size={14} color="#fff" />
           </View>
-          <TextInput
-            value={skillQuery}
-            onChangeText={setSkillQuery}
-            placeholder="Search skills..."
-            placeholderTextColor="#666"
-            style={{
-              marginHorizontal: 16,
-              borderWidth: 1,
-              borderColor: '#ddd',
-              borderRadius: 10,
-              padding: 12,
-              marginBottom: 10,
-              color: '#111',
-            }}
-          />
-          <FlatList
-            data={filteredSkills}
-            keyExtractor={(item) => item.slug}
-            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }}
-            renderItem={({ item }) => {
-              const active = selected.includes(item.slug)
-              return (
-                <Pressable
-                  onPress={() => toggleInPicker(item.slug)}
-                  style={{
-                    paddingVertical: 12,
-                    borderBottomWidth: 1,
-                    borderBottomColor: '#eee',
-                    flexDirection: 'row',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                  }}
-                >
-                  <Text style={{ fontWeight: '600' }}>{item.name}</Text>
-                  <Text style={{ color: active ? '#111' : '#999', fontWeight: '800' }}>
-                    {active ? 'Selected' : 'Add'}
-                  </Text>
-                </Pressable>
-              )
-            }}
-          />
-        </SafeAreaView>
-      </Modal>
-    </SafeAreaView>
+        </Pressable>
+        <Text style={type.caption}>{uploading ? 'Uploading…' : 'Tap to change photo'}</Text>
+      </View>
+
+      <TextField label="Username" value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} />
+      <TextField label="Bio" value={bio} onChangeText={setBio} maxLength={140} placeholder="What are you learning?" />
+      <SkillField label="Already into" value={primary} placeholder="Pick at least one" onPress={() => setPicker('primary')} />
+      <SkillField label="Want to explore" value={explore} placeholder="Optional" onPress={() => setPicker('explore')} />
+      <Button label="Save changes" onPress={save} disabled={!dirty} loading={saving} full />
+
+      <Card style={{ gap: space.md }}>
+        <Pressable onPress={() => router.push('/plus')} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+          <Ionicons name="star" size={20} color={colors.plum} />
+          <View style={{ flex: 1 }}>
+            <Text style={type.heading}>Unfold Plus</Text>
+            <Text style={type.caption}>
+              {plus && profile.plusUntil ? `Active until ${new Date(profile.plusUntil).toLocaleDateString()}` : 'Full learning paths and certificates'}
+            </Text>
+          </View>
+          {plus ? <Pill label="ACTIVE" tone="plum" /> : <Ionicons name="chevron-forward" size={18} color={colors.inkMuted} />}
+        </Pressable>
+        <Divider />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+          <Ionicons name={demo ? 'sparkles-outline' : 'person-outline'} size={20} color={colors.inkSoft} />
+          <View style={{ flex: 1 }}>
+            <Text style={type.heading}>{demo ? 'Demo mode' : 'Account'}</Text>
+            <Text style={type.caption}>{demo ? 'Sample data, saved only on this phone.' : session?.user?.email ?? ''}</Text>
+          </View>
+        </View>
+      </Card>
+
+      <Button label={demo ? 'Leave demo' : 'Sign out'} variant="danger" onPress={confirmSignOut} full />
+      <Text style={[type.caption, { textAlign: 'center', color: colors.inkMuted }]}>Unfold {Constants.expoConfig?.version ?? ''}</Text>
+
+      <SkillPicker
+        visible={picker !== null}
+        title={picker === 'explore' ? 'Want to explore' : 'Already into'}
+        selected={picker === 'explore' ? explore : primary}
+        onChange={picker === 'explore' ? setExplore : setPrimary}
+        onClose={() => setPicker(null)}
+        max={8}
+      />
+    </Screen>
   )
 }

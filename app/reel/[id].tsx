@@ -1,94 +1,84 @@
-import ReelCard from '@/components/ReelCard/ReelCard'
+import ReelCard from '@/components/ReelCard'
+import { IconButton } from '@/components/ui/kit'
 import { useFeed } from '@/hooks/useFeed'
+import { fetchPostsByIds } from '@/lib/api'
+import type { SkillPost } from '@/lib/learning'
+import { colors } from '@/styles/theme'
 import { useLocalSearchParams, useRouter } from 'expo-router'
-import { useCallback, useMemo, useState } from 'react'
-import { FlatList, Pressable, Text, View, useWindowDimensions } from 'react-native'
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ActivityIndicator, FlatList, Text, View, useWindowDimensions, type ListViewToken as ViewToken } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-export default function ReelModeScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>()
+const VIEWABILITY = { itemVisiblePercentThreshold: 70 }
+
+/** Full-screen vertical reels, starting at the tapped post. */
+export default function Reels() {
+  const { id, tag } = useLocalSearchParams<{ id: string; tag?: string }>()
   const router = useRouter()
-  const { height: windowHeight } = useWindowDimensions()
+  const { height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
+  const { posts: feed, loading } = useFeed(tag || 'all')
+  const [single, setSingle] = useState<SkillPost | null>(null)
 
-  const reelHeight = useMemo(
-    () => Math.max(520, Math.floor(windowHeight - insets.top - insets.bottom)),
-    [windowHeight, insets.top, insets.bottom]
-  )
+  // A post can be opened from a profile or a share link even if it isn't in the feed.
+  const inFeed = feed.some((p) => p.id === id)
+  useEffect(() => {
+    if (loading || inFeed || !id) return
+    fetchPostsByIds([id]).then((r) => setSingle(r[0] ?? null)).catch(() => setSingle(null))
+  }, [loading, inFeed, id])
 
-  // Reel mode always shows the full feed so you can swipe.
-  const { posts } = useFeed('all')
+  const posts = useMemo(() => (inFeed ? feed : single ? [single, ...feed] : feed), [inFeed, feed, single])
+  const startIndex = Math.max(0, posts.findIndex((p) => p.id === id))
+  const [activeId, setActiveId] = useState<string | undefined>(id)
 
-  const initialIndex = useMemo(() => {
-    const idx = posts.findIndex((p) => p.id === id)
-    return idx >= 0 ? idx : 0
-  }, [posts, id])
+  const onViewable = useCallback(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    const first = viewableItems.find((v) => v.isViewable)?.item?.id as string | undefined
+    if (first) setActiveId(first)
+  }, [])
 
-  const [activeId, setActiveId] = useState<string | null>(posts[initialIndex]?.id ?? null)
-
-  const onViewableItemsChanged = useCallback(
-    ({ viewableItems }: { viewableItems: Array<{ item: { id: string } }> }) => {
-      const first = viewableItems?.[0]?.item?.id
-      if (first) setActiveId(first)
-    },
-    []
-  )
-
-  const viewabilityConfig = useMemo(
-    () => ({
-      itemVisiblePercentThreshold: 80,
-    }),
-    []
-  )
+  const ready = !loading && (inFeed || single !== null || posts.length > 0)
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#000' }} edges={['top', 'bottom']}>
-      <Pressable
+    <View style={{ flex: 1, backgroundColor: colors.night }}>
+      {!ready ? (
+        <ActivityIndicator color="#fff" style={{ flex: 1 }} />
+      ) : posts.length === 0 ? (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: '#fff' }}>This post isn’t available.</Text>
+        </View>
+      ) : (
+        <FlatList
+          key={`${startIndex}-${posts.length > 0}`}
+          data={posts}
+          keyExtractor={(p) => p.id}
+          pagingEnabled
+          decelerationRate="fast"
+          showsVerticalScrollIndicator={false}
+          initialScrollIndex={startIndex}
+          getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
+          windowSize={3}
+          renderItem={({ item }) => (
+            <ReelCard
+              post={item}
+              height={height}
+              bottomInset={insets.bottom}
+              active={activeId === item.id}
+              onPressUser={() => router.push(`/user/${encodeURIComponent(item.user)}`)}
+              onPressTag={(t) => router.push(`/skill/${t}`)}
+            />
+          )}
+          onViewableItemsChanged={onViewable}
+          viewabilityConfig={VIEWABILITY}
+        />
+      )}
+      <IconButton
+        icon="chevron-back"
+        label="Back"
+        color="#fff"
+        size={28}
         onPress={() => router.back()}
-        style={{
-          position: 'absolute',
-          zIndex: 10,
-          top: 10,
-          left: 14,
-          backgroundColor: 'rgba(0,0,0,0.55)',
-          borderRadius: 999,
-          paddingHorizontal: 12,
-          paddingVertical: 8,
-        }}
-      >
-        <Text style={{ color: '#fff', fontWeight: '800' }}>Back</Text>
-      </Pressable>
-
-      <FlatList
-        data={posts}
-        keyExtractor={(item) => item.id}
-        pagingEnabled
-        snapToInterval={reelHeight}
-        decelerationRate="fast"
-        initialScrollIndex={initialIndex}
-        getItemLayout={(_, index) => ({
-          length: reelHeight,
-          offset: reelHeight * index,
-          index,
-        })}
-        renderItem={({ item }) => (
-          <ReelCard
-            id={item.id}
-            height={reelHeight}
-            user={item.user}
-            caption={item.caption}
-            tags={item.tags}
-            videoUrl={item.video}
-            posterUrl={item.image}
-            likes={item.likes}
-            comments={item.comments}
-            active={activeId === item.id}
-          />
-        )}
-        viewabilityConfig={viewabilityConfig}
-        onViewableItemsChanged={onViewableItemsChanged as any}
+        style={{ position: 'absolute', top: insets.top + 6, left: 10, backgroundColor: colors.overlay, borderRadius: 22 }}
       />
-    </SafeAreaView>
+    </View>
   )
 }
-

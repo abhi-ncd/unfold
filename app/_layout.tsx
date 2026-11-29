@@ -1,94 +1,68 @@
-import { DefaultTheme, ThemeProvider } from '@react-navigation/native'
-import { Stack, useRouter, useSegments } from 'expo-router'
+import { AuthProvider, useAuth } from '@/context/AuthContext'
+import { SkillsProvider } from '@/context/SkillsContext'
+import { colors } from '@/styles/theme'
+import { DefaultTheme, Stack, ThemeProvider, useRouter, useSegments } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect, useState } from 'react'
-import { ActivityIndicator, View } from 'react-native'
-import { AuthProvider, useAuth } from '../context/AuthContext'
-import { SkillsProvider } from '../context/SkillsContext'
-import { supabase } from '../lib/supabase'
+import { useEffect } from 'react'
+import { ActivityIndicator, Text, View } from 'react-native'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
 
-function RootNavigator() {
-  const { session, loading, enabled } = useAuth()
-  const router = useRouter()
+const theme = {
+  ...DefaultTheme,
+  colors: { ...DefaultTheme.colors, background: colors.bg, primary: colors.accent, card: colors.bg, text: colors.ink, border: colors.border },
+}
+
+/** Sends people to login, then onboarding, then the app. */
+function Gate() {
+  const { loading, userId, profile } = useAuth()
   const segments = useSegments()
-  const topSegment = segments[0]
-  const [checkingOnboarding, setCheckingOnboarding] = useState(false)
-  const [onboardingCompleted, setOnboardingCompleted] = useState<boolean | null>(null)
+  const router = useRouter()
+  const top = segments[0] as string | undefined
 
   useEffect(() => {
-    if (!enabled || loading) return
-    let cancelled = false
-    if (!session) {
-      setOnboardingCompleted(null)
-      setCheckingOnboarding(false)
+    if (loading) return
+    const onLogin = top === 'login'
+    const onOnboarding = top === 'onboarding'
+    if (!userId) {
+      if (!onLogin) router.replace('/login')
       return
     }
-    setCheckingOnboarding(true)
-    supabase
-      .from('profiles')
-      .select('onboarding_completed')
-      .eq('id', session.user.id)
-      .maybeSingle()
-      .then(({ data, error }) => {
-        if (cancelled) return
-        if (error) {
-          // If migration/column is missing or fetch fails, don't loop redirects.
-          setOnboardingCompleted(true)
-          return
-        }
-        setOnboardingCompleted(Boolean(data?.onboarding_completed))
-      })
-      .finally(() => {
-        if (!cancelled) setCheckingOnboarding(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [enabled, loading, session?.user?.id, topSegment])
-
-  useEffect(() => {
-    if (!enabled || loading) return
-    const isOnLogin = topSegment === 'login'
-    const isOnOnboarding = topSegment === 'onboarding'
-
-    if (!session) {
-      if (!isOnLogin) router.replace('/login')
+    if (!profile?.onboarded) {
+      if (!onOnboarding) router.replace('/onboarding')
       return
     }
-
-    if (checkingOnboarding || onboardingCompleted === null) return
-
-    if (!onboardingCompleted && !isOnOnboarding) {
-      router.replace('/onboarding')
-      return
-    }
-    if (onboardingCompleted && (isOnLogin || isOnOnboarding)) {
-      router.replace('/(tabs)')
-    }
-  }, [enabled, loading, session, checkingOnboarding, onboardingCompleted, topSegment, router])
+    if (onLogin || onOnboarding) router.replace('/(tabs)')
+  }, [loading, userId, profile?.onboarded, top, router])
 
   if (loading) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg, gap: 16 }}>
+        <Text style={{ fontFamily: 'Georgia', fontSize: 40, fontWeight: '700', color: colors.ink }}>unfold</Text>
+        <ActivityIndicator color={colors.accent} />
       </View>
     )
   }
 
   return (
-    <ThemeProvider value={DefaultTheme}>
-      <Stack screenOptions={{ headerShown: false }} />
-      <StatusBar style="dark" />
-    </ThemeProvider>
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+      <Stack.Screen name="reel/[id]" options={{ animation: 'fade', contentStyle: { backgroundColor: colors.night } }} />
+      <Stack.Screen name="plus" options={{ presentation: 'modal' }} />
+      <Stack.Screen name="quiz/[pathId]" options={{ presentation: 'modal' }} />
+    </Stack>
   )
 }
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <SkillsProvider>
-        <RootNavigator />
-      </SkillsProvider>
-    </AuthProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <ThemeProvider value={theme}>
+        <AuthProvider>
+          <SkillsProvider>
+            <Gate />
+            <StatusBar style="dark" />
+          </SkillsProvider>
+        </AuthProvider>
+      </ThemeProvider>
+    </GestureHandlerRootView>
   )
 }

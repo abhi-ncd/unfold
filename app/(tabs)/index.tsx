@@ -1,103 +1,103 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  FlatList,
-  RefreshControl,
-  Text,
-  View,
-} from 'react-native'
+import { MentorCard } from '@/components/MentorCard'
+import PostCard from '@/components/PostCard'
+import { Chip, EmptyState, Pill } from '@/components/ui/kit'
+import { useAuth } from '@/context/AuthContext'
 import { useSkills } from '@/context/SkillsContext'
-import { useRouter } from 'expo-router'
-import AppHeader from '../../components/AppHeader/AppHeader'
-import PostCard from '../../components/PostCard/PostCard'
-import { useFeed } from '../../hooks/useFeed'
-import { colors } from '../../styles/colors'
+import { useFeed } from '@/hooks/useFeed'
+import { colors, space, type } from '@/styles/theme'
+import { useIsFocused, useRouter } from 'expo-router'
+import { useCallback, useMemo, useState } from 'react'
+import { ActivityIndicator, FlatList, RefreshControl, ScrollView, Text, View, type ListViewToken as ViewToken } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
 
-export default function HomeScreen() {
-  const { refresh: refreshSkills } = useSkills()
-  const activeTag = 'all'
-  const { posts, loading, error, refresh } = useFeed(activeTag)
+const VIEWABILITY = { itemVisiblePercentThreshold: 60 }
+
+export default function Home() {
   const router = useRouter()
-  const [activePostId, setActivePostId] = useState<string | null>(null)
+  const focused = useIsFocused()
+  const { profile, demo } = useAuth()
+  const { labelForSlug, colorForSlug } = useSkills()
+  const [tag, setTag] = useState<string>('all')
+  const { posts, allPosts, signals, loading, error, refresh } = useFeed(tag)
+  const [activeId, setActiveId] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
 
-  const onViewRef = useRef(
-    ({ viewableItems }: { viewableItems: Array<{ item: { id: string } }> }) => {
-      const first = viewableItems[0]?.item?.id
-      if (first) setActivePostId(first)
-    }
-  )
-  const viewabilityConfig = useRef({
-    itemVisiblePercentThreshold: 70,
-  })
+  // Chips: the user's interests first, then the most common tags in the feed.
+  const chips = useMemo(() => {
+    const counts = new Map<string, number>()
+    allPosts.forEach((p) => p.tags.forEach((t) => counts.set(t, (counts.get(t) ?? 0) + 1)))
+    const popular = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).map(([t]) => t)
+    return Array.from(new Set([...(profile?.interestsPrimary ?? []), ...popular])).slice(0, 12)
+  }, [allPosts, profile?.interestsPrimary])
+
+  const onViewable = useCallback(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    const first = viewableItems.find((v) => v.isViewable)?.item?.id as string | undefined
+    if (first) setActiveId(first)
+  }, [])
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true)
-    await Promise.all([refresh(), refreshSkills()])
+    await refresh()
     setRefreshing(false)
-  }, [refresh, refreshSkills])
+  }, [refresh])
+
+  const header = (
+    <View style={{ gap: space.lg, paddingBottom: space.lg }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg }}>
+        <Chip label="For you" icon="sparkles" selected={tag === 'all'} onPress={() => setTag('all')} />
+        {chips.map((t) => (
+          <Chip key={t} label={labelForSlug(t)} color={colorForSlug(t)} selected={tag === t} onPress={() => setTag(tag === t ? 'all' : t)} />
+        ))}
+      </ScrollView>
+      {tag === 'all' ? (
+        <View style={{ paddingHorizontal: space.lg }}>
+          <MentorCard signals={signals} practised={[]} compact />
+        </View>
+      ) : null}
+      {error ? (
+        <Text style={[type.caption, { color: colors.danger, paddingHorizontal: space.lg }]}>Couldn’t refresh the feed: {error}</Text>
+      ) : null}
+    </View>
+  )
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <AppHeader title="Skill Feed" />
-
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.bg }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, paddingVertical: space.sm, gap: space.sm }}>
+        <Text style={{ fontFamily: type.hero.fontFamily, fontSize: 30, fontWeight: '700', color: colors.ink, letterSpacing: -0.5 }}>unfold</Text>
+        {demo ? <Pill label="DEMO" tone="gold" /> : null}
+      </View>
       <FlatList
         data={posts}
-        keyExtractor={(item) => item.id}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 24 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        ListHeaderComponent={
-          <View>
-            <View style={{ paddingHorizontal: 12, paddingBottom: 10 }}>
-              <Text style={{ fontSize: 22, fontWeight: '700', marginBottom: 2 }}>
-                Learn by watching
-              </Text>
-              <Text style={{ color: '#666' }}>
-                Short-form skill content, filtered by what you want to improve.
-              </Text>
-            </View>
-            {loading ? (
-              <View style={{ paddingVertical: 12 }}>
-                <ActivityIndicator />
-              </View>
-            ) : null}
-            {error ? (
-              <Text style={{ color: '#b00020', paddingHorizontal: 12, paddingBottom: 10 }}>
-                Feed is unavailable right now. Showing cached content.
-              </Text>
-            ) : null}
-          </View>
-        }
-        ListEmptyComponent={
-          <View style={{ padding: 24, alignItems: 'center' }}>
-            <Text style={{ fontSize: 16, fontWeight: '700', marginBottom: 6 }}>
-              No posts for this skill yet
-            </Text>
-            <Text style={{ color: '#666', textAlign: 'center' }}>
-              Try another tag or create the first post in this category.
-            </Text>
-          </View>
-        }
+        keyExtractor={(p) => p.id}
+        ListHeaderComponent={header}
         renderItem={({ item }) => (
           <PostCard
-            id={item.id}
-            user={item.user}
-            avatarUrl={item.avatarUrl}
-            image={item.image}
-            video={item.video}
-            caption={item.caption}
-            likes={item.likes}
-            comments={item.comments}
-            tags={item.tags}
-            active={activePostId === item.id}
-            onOpen={() => router.push(`/reel/${item.id}`)}
+            post={item}
+            active={focused && activeId === item.id}
+            onOpen={() => router.push({ pathname: '/reel/[id]', params: { id: item.id, tag } })}
             onPressUser={() => router.push(`/user/${encodeURIComponent(item.user)}`)}
+            onPressTag={(t) => router.push(`/skill/${t}`)}
           />
         )}
-        onViewableItemsChanged={onViewRef.current as any}
-        viewabilityConfig={viewabilityConfig.current}
+        ListEmptyComponent={
+          loading ? (
+            <ActivityIndicator color={colors.accent} style={{ marginTop: space.xxxl }} />
+          ) : (
+            <EmptyState
+              icon="videocam-outline"
+              title={tag === 'all' ? 'No posts yet' : `No ${labelForSlug(tag).toLowerCase()} posts yet`}
+              body={tag === 'all' ? 'Be the first to share what you’re practising.' : 'Share your practice and start this corner of Unfold.'}
+              action="Post a video"
+              onAction={() => router.push('/create')}
+            />
+          )
+        }
+        onViewableItemsChanged={onViewable}
+        viewabilityConfig={VIEWABILITY}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
+        contentContainerStyle={{ paddingBottom: space.xxl }}
+        showsVerticalScrollIndicator={false}
       />
-    </View>
+    </SafeAreaView>
   )
 }

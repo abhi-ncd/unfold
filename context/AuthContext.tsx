@@ -1,65 +1,130 @@
-import { Session } from '@supabase/supabase-js'
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import type { Session } from '@supabase/supabase-js'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { fetchMyProfile, hasPlus, type Profile } from '../lib/api'
+import { checkBackendReachable, isDemo, onModeChange, setDemoMode } from '../lib/backend'
+import { DEMO_USER_ID } from '../lib/demoData'
+import { loadDemo, resetDemo, subscribeDemo } from '../lib/demoStore'
+import { on } from '../lib/events'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 
 type AuthContextType = {
-  session: Session | null
+  /** True while the stored session and profile load on launch. */
   loading: boolean
-  enabled: boolean
+  demo: boolean
+  /** Supabase session in live mode; null in demo mode. */
+  session: Session | null
+  /** The signed-in user's id, or the demo user's id in demo mode. */
+  userId: string | undefined
+  profile: Profile | null
+  plus: boolean
+  /** null while unknown. */
+  backendReachable: boolean | null
+  liveAvailable: boolean
+  refreshProfile: () => Promise<void>
+  enterDemo: () => Promise<void>
+  exitDemo: () => void
   signOut: () => Promise<void>
 }
 
-export const AuthContext = createContext<AuthContextType>({
-  session: null,
-  loading: true,
-  enabled: false,
-  signOut: async () => {},
-})
+const AuthContext = createContext<AuthContextType | null>(null)
 
-export const AuthProvider = ({ children }: any) => {
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [demo, setDemo] = useState(isDemo())
   const [session, setSession] = useState<Session | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [sessionLoading, setSessionLoading] = useState(isSupabaseConfigured)
+  const [profile, setProfile] = useState<Profile | null>(null)
+  /** Which user the current `profile` value belongs to (null until first load finishes). */
+  const [profileOwner, setProfileOwner] = useState<string | null>(null)
+  const [backendReachable, setBackendReachable] = useState<boolean | null>(null)
+
+  useEffect(() => onModeChange(setDemo), [])
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
-      setLoading(false)
+      setBackendReachable(false)
       return
     }
-
+    void checkBackendReachable().then(setBackendReachable)
     supabase.auth
       .getSession()
-      .then(({ data: { session } }) => {
-        setSession(session)
-      })
-      .catch(() => {
-        setSession(null)
-      })
-      .finally(() => {
-        setLoading(false)
-      })
-
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setLoading(false)
-      setSession(session)
+      .then(({ data }) => setSession(data.session))
+      .catch(() => setSession(null))
+      .finally(() => setSessionLoading(false))
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+      setSession(next)
+      setSessionLoading(false)
     })
-
-    return () => {
-      listener.subscription.unsubscribe()
-    }
+    return () => data.subscription.unsubscribe()
   }, [])
 
-  const signOut = async () => {
-    if (!isSupabaseConfigured) return
-    await supabase.auth.signOut()
-  }
+  const userId = demo ? DEMO_USER_ID : session?.user?.id
 
-  return (
-    <AuthContext.Provider
-      value={{ session, loading, enabled: isSupabaseConfigured, signOut }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const refreshProfile = useCallback(async () => {
+    if (!userId) {
+      setProfile(null)
+      return
+    }
+    try {
+      if (demo) await loadDemo()
+      setProfile(await fetchMyProfile(userId))
+    } catch {
+      // Keep the last known profile if the network blips.
+    } finally {
+      setProfileOwner(userId)
+    }
+  }, [demo, userId])
+
+  useEffect(() => {
+    if (!userId) {
+      setProfile(null)
+      setProfileOwner(null)
+      return
+    }
+    void refreshProfile()
+  }, [userId, refreshProfile])
+
+  useEffect(() => on('profile', () => void refreshProfile()), [refreshProfile])
+  useEffect(() => (demo ? subscribeDemo(() => void refreshProfile()) : undefined), [demo, refreshProfile])
+
+  const enterDemo = useCallback(async () => {
+    await loadDemo()
+    setDemoMode(true)
+  }, [])
+
+  const exitDemo = useCallback(() => setDemoMode(false), [])
+
+  const signOut = useCallback(async () => {
+    if (demo) {
+      await resetDemo()
+      setDemoMode(false)
+      return
+    }
+    await supabase.auth.signOut()
+  }, [demo])
+
+  const value = useMemo<AuthContextType>(
+    () => ({
+      loading: sessionLoading || (Boolean(userId) && profileOwner !== userId),
+      demo,
+      session: demo ? null : session,
+      userId,
+      profile,
+      plus: hasPlus(profile),
+      backendReachable,
+      liveAvailable: isSupabaseConfigured,
+      refreshProfile,
+      enterDemo,
+      exitDemo,
+      signOut,
+    }),
+    [sessionLoading, profileOwner, demo, session, userId, profile, backendReachable, refreshProfile, enterDemo, exitDemo, signOut]
   )
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
-export const useAuth = () => useContext(AuthContext)
+export function useAuth() {
+  const ctx = useContext(AuthContext)
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider')
+  return ctx
+}

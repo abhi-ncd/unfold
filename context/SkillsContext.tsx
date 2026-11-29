@@ -1,16 +1,12 @@
-import { isSupabaseConfigured, supabase } from '@/lib/supabase'
-import {
-  type SkillRow,
-  skillColorForSlug,
-  skillHashtagLabel,
-  skillLabelForSlug,
-} from '@/lib/skillTags'
+import { isLive, onModeChange } from '@/lib/backend'
+import { LOCAL_SKILLS } from '@/lib/skillCatalog'
+import { type SkillRow, skillColorForSlug, skillHashtagLabel, skillLabelForSlug } from '@/lib/skillTags'
+import { supabase } from '@/lib/supabase'
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 
 type SkillsContextValue = {
   skills: SkillRow[]
   loading: boolean
-  error: string | null
   refresh: () => Promise<void>
   labelForSlug: (slug: string) => string
   colorForSlug: (slug: string) => string
@@ -19,63 +15,41 @@ type SkillsContextValue = {
 
 const SkillsContext = createContext<SkillsContextValue | null>(null)
 
+/**
+ * The skills catalog. Loads from Supabase in live mode and falls back to the bundled
+ * copy (same slugs as the migrations) in demo mode or when the request fails, so
+ * pickers are never empty.
+ */
 export function SkillsProvider({ children }: { children: React.ReactNode }) {
-  const [skills, setSkills] = useState<SkillRow[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [skills, setSkills] = useState<SkillRow[]>(LOCAL_SKILLS)
+  const [loading, setLoading] = useState(false)
 
   const load = useCallback(async () => {
-    if (!isSupabaseConfigured) {
-      setSkills([])
-      setError(null)
-      setLoading(false)
+    if (!isLive()) {
+      setSkills(LOCAL_SKILLS)
       return
     }
-
     setLoading(true)
-    const { data, error: e } = await supabase
-      .from('skills')
-      .select('id, slug, name, color')
-      .order('name')
-
-    if (e) {
-      setError(e.message)
-      setSkills([])
-    } else {
-      setError(null)
-      setSkills((data ?? []) as SkillRow[])
-    }
+    const { data, error } = await supabase.from('skills').select('id, slug, name, color').order('name')
+    setSkills(!error && data && data.length > 0 ? (data as SkillRow[]) : LOCAL_SKILLS)
     setLoading(false)
   }, [])
 
   useEffect(() => {
     void load()
+    return onModeChange(() => void load())
   }, [load])
 
-  const labelForSlug = useCallback(
-    (slug: string) => skillLabelForSlug(slug, skills),
-    [skills]
-  )
-  const colorForSlug = useCallback(
-    (slug: string) => skillColorForSlug(slug, skills),
-    [skills]
-  )
-  const hashtagForSlug = useCallback(
-    (slug: string) => skillHashtagLabel(slug, skills),
-    [skills]
-  )
-
-  const value = useMemo(
+  const value = useMemo<SkillsContextValue>(
     () => ({
       skills,
       loading,
-      error,
       refresh: load,
-      labelForSlug,
-      colorForSlug,
-      hashtagForSlug,
+      labelForSlug: (slug) => skillLabelForSlug(slug, skills),
+      colorForSlug: (slug) => skillColorForSlug(slug, skills),
+      hashtagForSlug: (slug) => skillHashtagLabel(slug, skills),
     }),
-    [skills, loading, error, load, labelForSlug, colorForSlug, hashtagForSlug]
+    [skills, loading, load]
   )
 
   return <SkillsContext.Provider value={value}>{children}</SkillsContext.Provider>
@@ -83,8 +57,6 @@ export function SkillsProvider({ children }: { children: React.ReactNode }) {
 
 export function useSkills() {
   const ctx = useContext(SkillsContext)
-  if (!ctx) {
-    throw new Error('useSkills must be used within SkillsProvider')
-  }
+  if (!ctx) throw new Error('useSkills must be used within SkillsProvider')
   return ctx
 }

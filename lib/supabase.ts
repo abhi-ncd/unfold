@@ -21,9 +21,11 @@ const fallbackUrl = 'https://placeholder-project.supabase.co'
 const fallbackAnonKey =
   'placeholder-anon-key-placeholder-anon-key-placeholder-anon-key'
 
+// With missing or malformed keys the app runs in demo mode; the client still needs a
+// syntactically valid URL so creating it never throws.
 export const supabase = createClient<Database>(
-  supabaseUrl ?? fallbackUrl,
-  supabaseAnonKey ?? fallbackAnonKey,
+  isSupabaseConfigured ? supabaseUrl! : fallbackUrl,
+  isSupabaseConfigured ? supabaseAnonKey! : fallbackAnonKey,
   {
     auth: {
       storage: safeStorage,

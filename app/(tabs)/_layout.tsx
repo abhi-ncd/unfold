@@ -1,93 +1,41 @@
-import { Tabs } from 'expo-router'
+import { colors } from '@/styles/theme'
 import { Ionicons } from '@expo/vector-icons'
+import { Tabs } from 'expo-router'
+import { View } from 'react-native'
 
-import HomeActive from '../../assets/icons/home-active.svg'
-import Home from '../../assets/icons/home.svg'
+type IconName = React.ComponentProps<typeof Ionicons>['name']
 
-import SearchActive from '../../assets/icons/search-active.svg'
-import Search from '../../assets/icons/search.svg'
-
-import InsightsActive from '../../assets/icons/insights-active.svg'
-import Insights from '../../assets/icons/insights.svg'
-
-import ProfileActive from '../../assets/icons/profile-active.svg'
-import Profile from '../../assets/icons/profile.svg'
+const icon = (name: IconName, active: IconName) =>
+  function TabIcon({ focused, color }: { focused: boolean; color: import('react-native').ColorValue }) {
+    return <Ionicons name={focused ? active : name} size={24} color={color as string} />
+  }
 
 export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarShowLabel: false,
-        tabBarStyle: {
-          paddingTop: 6, 
-        },
+        tabBarActiveTintColor: colors.ink,
+        tabBarInactiveTintColor: colors.inkMuted,
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
+        tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.border },
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          tabBarIcon: ({ focused }) =>
-            focused ? (
-              <HomeActive width={24} height={24} />
-            ) : (
-              <Home width={24} height={24} />
-            ),
-        }}
-      />
-
-      <Tabs.Screen
-        name="search"
-        options={{
-          title: 'Discover',
-          tabBarIcon: ({ focused }) =>
-            focused ? (
-              <SearchActive width={24} height={24} />
-            ) : (
-              <Search width={24} height={24} />
-            ),
-        }}
-      />
-
+      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home-outline', 'home') }} />
+      <Tabs.Screen name="discover" options={{ title: 'Discover', tabBarIcon: icon('compass-outline', 'compass') }} />
       <Tabs.Screen
         name="create"
         options={{
-          title: 'Create',
+          title: 'Post',
           tabBarIcon: ({ focused }) => (
-            <Ionicons
-              name={focused ? 'add-circle' : 'add-circle-outline'}
-              size={24}
-              color={focused ? '#111' : '#666'}
-            />
+            <View style={{ width: 40, height: 30, borderRadius: 10, backgroundColor: focused ? colors.ink : colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="add" size={22} color="#fff" />
+            </View>
           ),
         }}
       />
-
-      <Tabs.Screen
-        name="insights"
-        options={{
-          title: 'Insights',
-          tabBarIcon: ({ focused }) =>
-            focused ? (
-              <InsightsActive width={24} height={24} />
-            ) : (
-              <Insights width={24} height={24} />
-            ),
-        }}
-      />
-
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: 'Profile',
-          tabBarIcon: ({ focused }) =>
-            focused ? (
-              <ProfileActive width={24} height={24} />
-            ) : (
-              <Profile width={24} height={24} />
-            ),
-        }}
-      />
+      <Tabs.Screen name="learn" options={{ title: 'Learn', tabBarIcon: icon('school-outline', 'school') }} />
+      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon('person-circle-outline', 'person-circle') }} />
     </Tabs>
   )
 }

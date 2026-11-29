@@ -1,129 +1,110 @@
-import { Link } from 'expo-router'
+import { Button, TextField } from '@/components/ui/kit'
+import { useAuth } from '@/context/AuthContext'
+import { supabase } from '@/lib/supabase'
+import { colors, radius, space, type } from '@/styles/theme'
+import { Ionicons } from '@expo/vector-icons'
 import { useState } from 'react'
-import { Alert, Pressable, Text, TextInput, View } from 'react-native'
-import { isSupabaseConfigured, supabase } from '../lib/supabase'
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
 
 export default function Login() {
+  const { liveAvailable, backendReachable, enterDemo } = useAuth()
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
 
-  const signIn = async () => {
-    if (!isSupabaseConfigured) {
-      Alert.alert('Supabase not configured', 'Add your env values in .env first.')
-      return
+  const offline = !liveAvailable || backendReachable === false
+  const validEmail = /^\S+@\S+\.\S+$/.test(email.trim())
+  const canSubmit = validEmail && password.length >= 6 && !busy
+
+  const submit = async () => {
+    if (!canSubmit) return
+    setBusy(true)
+    setNotice(null)
+    try {
+      if (mode === 'signin') {
+        const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+        if (error) throw error
+      } else {
+        const { data, error } = await supabase.auth.signUp({ email: email.trim(), password })
+        if (error) throw error
+        if (!data.session) {
+          setNotice('Check your inbox to confirm your email, then sign in.')
+          setMode('signin')
+        }
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Try again.'
+      Alert.alert(
+        mode === 'signin' ? 'Could not sign in' : 'Could not create account',
+        /network|fetch|hostname/i.test(msg) ? 'Unfold can’t reach its server right now. You can explore the demo instead.' : msg
+      )
+    } finally {
+      setBusy(false)
     }
-    setLoading(true)
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    setLoading(false)
-    if (error) Alert.alert('Login failed', error.message)
-  }
-
-  const signUp = async () => {
-    if (!isSupabaseConfigured) {
-      Alert.alert('Supabase not configured', 'Add your env values in .env first.')
-      return
-    }
-    setLoading(true)
-    const { data, error } = await supabase.auth.signUp({ email, password })
-    setLoading(false)
-    if (error) {
-      Alert.alert('Signup failed', error.message)
-      return
-    }
-
-    const userId = data.user?.id
-    if (!userId) return
-
-    const username = email.split('@')[0].slice(0, 24) || `user_${Date.now()}`
-    await supabase.from('profiles').upsert(
-      {
-        id: userId,
-        username,
-        onboarding_completed: false,
-        interests_primary: [],
-        interests_explore: [],
-      },
-      { onConflict: 'id' }
-    )
-    Alert.alert('Account created', 'You can now log in.')
   }
 
   return (
-    <View
-      style={{
-        flex: 1,
-        justifyContent: 'center',
-        padding: 20,
-        backgroundColor: '#fff',
-        gap: 12,
-      }}
-    >
-      <Text style={{ fontSize: 28, fontWeight: '700' }}>Unfold</Text>
-      <Text style={{ color: '#666', marginBottom: 12 }}>
-        Learn skills daily. Track real progress.
-      </Text>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={{ flexGrow: 1, padding: space.xl, justifyContent: 'center', gap: space.xl }} keyboardShouldPersistTaps="handled">
+          <View style={{ gap: space.sm }}>
+            <Text style={{ fontFamily: type.hero.fontFamily, fontSize: 52, fontWeight: '700', color: colors.ink, letterSpacing: -1 }}>unfold</Text>
+            <Text style={[type.display, { fontSize: 24, lineHeight: 30 }]}>
+              Turn scroll time into <Text style={{ color: colors.accent }}>skill time</Text>.
+            </Text>
+            <Text style={type.bodySoft}>Short skill videos from people learning like you, a practice journal, and paths that take you from curious to certified.</Text>
+          </View>
 
-      <TextInput
-        placeholder="Email"
-        value={email}
-        onChangeText={setEmail}
-        autoCapitalize="none"
-        keyboardType="email-address"
-        style={{
-          borderWidth: 1,
-          borderColor: '#ddd',
-          borderRadius: 10,
-          padding: 12,
-        }}
-      />
-      <TextInput
-        placeholder="Password"
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry
-        style={{
-          borderWidth: 1,
-          borderColor: '#ddd',
-          borderRadius: 10,
-          padding: 12,
-        }}
-      />
+          {offline ? (
+            <View style={{ flexDirection: 'row', gap: space.md, backgroundColor: colors.goldSoft, padding: space.md, borderRadius: radius.md }}>
+              <Ionicons name="cloud-offline-outline" size={20} color={colors.gold} />
+              <Text style={[type.caption, { flex: 1, color: colors.ink }]}>
+                {liveAvailable
+                  ? 'Unfold’s server isn’t answering right now (the Supabase project may be paused). The demo works offline.'
+                  : 'No Supabase keys are set in .env, so only the demo is available.'}
+              </Text>
+            </View>
+          ) : null}
 
-      <Pressable
-        onPress={signIn}
-        disabled={loading}
-        style={{
-          backgroundColor: '#111',
-          padding: 12,
-          borderRadius: 10,
-          alignItems: 'center',
-        }}
-      >
-        <Text style={{ color: '#fff', fontWeight: '700' }}>
-          {loading ? 'Please wait...' : 'Log In'}
-        </Text>
-      </Pressable>
+          {liveAvailable ? (
+            <View style={{ gap: space.md }}>
+              <TextField label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" placeholder="you@example.com" />
+              <TextField
+                label="Password"
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+                autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                placeholder="At least 6 characters"
+                onSubmitEditing={submit}
+              />
+              {notice ? <Text style={[type.caption, { color: colors.success }]}>{notice}</Text> : null}
+              <Button label={mode === 'signin' ? 'Sign in' : 'Create account'} onPress={submit} disabled={!canSubmit} loading={busy} variant="dark" full />
+              <Pressable onPress={() => setMode(mode === 'signin' ? 'signup' : 'signin')} style={{ alignSelf: 'center', padding: space.sm }}>
+                <Text style={type.caption}>
+                  {mode === 'signin' ? 'New here? ' : 'Have an account? '}
+                  <Text style={{ color: colors.accent, fontWeight: '700' }}>{mode === 'signin' ? 'Create an account' : 'Sign in'}</Text>
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
 
-      <Pressable
-        onPress={signUp}
-        disabled={loading}
-        style={{
-          borderWidth: 1,
-          borderColor: '#ddd',
-          padding: 12,
-          borderRadius: 10,
-          alignItems: 'center',
-        }}
-      >
-        <Text style={{ fontWeight: '700' }}>Create Account</Text>
-      </Pressable>
-
-      {!isSupabaseConfigured ? (
-        <Link href="/(tabs)" style={{ textAlign: 'center', marginTop: 6, color: '#666' }}>
-          Continue in local demo mode
-        </Link>
-      ) : null}
-    </View>
+          <View style={{ gap: space.sm }}>
+            {liveAvailable ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+                <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
+                <Text style={type.micro}>or</Text>
+                <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
+              </View>
+            ) : null}
+            <Button label="Explore the demo" icon="sparkles-outline" variant={offline ? 'primary' : 'secondary'} onPress={() => void enterDemo()} full />
+            <Text style={[type.caption, { textAlign: 'center' }]}>Sample creators and posts. Nothing leaves your phone.</Text>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   )
 }
