@@ -45,7 +45,7 @@ function Gate() {
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
-      <Stack.Screen name="reel/[id]" options={{ animation: 'fade', contentStyle: { backgroundColor: colors.night } }} />
+      <Stack.Screen name="reel/[id]" options={{ animation: 'fade', animationDuration: 180, contentStyle: { backgroundColor: colors.night } }} />
       <Stack.Screen name="plus" options={{ presentation: 'modal' }} />
       <Stack.Screen name="quiz/[pathId]" options={{ presentation: 'modal' }} />
     </Stack>

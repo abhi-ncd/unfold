@@ -1,12 +1,13 @@
 import { useSkills } from '@/context/SkillsContext'
 import { useEngagement } from '@/hooks/useEngagement'
 import { useWatchTime } from '@/hooks/useWatchTime'
-import { compactNumber, timeAgo } from '@/lib/dates'
+import { ago, compactNumber } from '@/lib/dates'
 import type { SkillPost } from '@/lib/learning'
-import { colors, radius, space, type } from '@/styles/theme'
+import { toggleMuted, useMuted } from '@/lib/sound'
+import { colors, space } from '@/styles/theme'
 import { Ionicons } from '@expo/vector-icons'
 import { Image } from 'expo-image'
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { Alert, Pressable, Text, View } from 'react-native'
 import { CommentsSheet } from './CommentsSheet'
 import VideoPlayer from './ui/VideoPlayer'
@@ -15,18 +16,20 @@ import { Avatar } from './ui/kit'
 type Props = {
   post: SkillPost
   active: boolean
-  onOpen: () => void
-  onPressUser: () => void
+  onOpen: (post: SkillPost) => void
+  onPressUser: (post: SkillPost) => void
   onPressTag: (slug: string) => void
 }
 
 const report = (e: unknown) => Alert.alert('Something went wrong', e instanceof Error ? e.message : 'Try again.')
 
-export default function PostCard({ post, active, onOpen, onPressUser, onPressTag }: Props) {
-  const { labelForSlug, colorForSlug } = useSkills()
+/** Instagram-style feed post: edge-to-edge media, compact header and actions. */
+function PostCard({ post, active, onOpen, onPressUser, onPressTag }: Props) {
+  const { labelForSlug, hashtagForSlug } = useSkills()
   const e = useEngagement(post)
-  const [muted, setMuted] = useState(true)
+  const muted = useMuted()
   const [commentsOpen, setCommentsOpen] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   useWatchTime(post.id, active)
 
   const openComments = () => {
@@ -35,77 +38,90 @@ export default function PostCard({ post, active, onOpen, onPressUser, onPressTag
   }
 
   return (
-    <View style={{ marginHorizontal: space.lg, marginBottom: space.xl, backgroundColor: colors.surface, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
-      <Pressable onPress={onPressUser} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md }}>
-        <Avatar uri={post.avatarUrl} name={post.user} size={36} />
+    <View style={{ marginBottom: space.lg }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: space.md, paddingVertical: 10 }}>
+        <Pressable onPress={() => onPressUser(post)} hitSlop={4}>
+          <Avatar uri={post.avatarUrl} name={post.user} size={34} />
+        </Pressable>
         <View style={{ flex: 1 }}>
-          <Text style={type.heading}>{post.user}</Text>
-          <Text style={type.caption}>{timeAgo(post.createdAt)} ago</Text>
+          <Text onPress={() => onPressUser(post)} style={{ fontWeight: '700', fontSize: 14, color: colors.ink }}>
+            {post.user}
+          </Text>
+          {post.tags[0] ? (
+            <Text onPress={() => onPressTag(post.tags[0])} style={{ fontSize: 12, color: colors.inkSoft }}>
+              {labelForSlug(post.tags[0])}
+            </Text>
+          ) : null}
         </View>
-      </Pressable>
+      </View>
 
-      <Pressable onPress={onOpen} accessibilityLabel={`Open ${post.user}'s post`}>
-        <View style={{ aspectRatio: 4 / 5, backgroundColor: colors.night }}>
+      <Pressable onPress={() => onOpen(post)} accessibilityLabel={`Open ${post.user}'s post`}>
+        <View style={{ width: '100%', aspectRatio: 4 / 5, backgroundColor: colors.surfaceAlt }}>
           {post.video ? (
             <VideoPlayer uri={post.video} posterUri={post.image} style={{ flex: 1 }} shouldPlay={active} isLooping isMuted={muted} />
           ) : (
-            <Image source={{ uri: post.image }} style={{ flex: 1 }} contentFit="cover" transition={200} />
+            <Image source={{ uri: post.image }} style={{ flex: 1 }} contentFit="cover" transition={150} />
           )}
           {post.video ? (
             <Pressable
-              onPress={() => setMuted((m) => !m)}
+              onPress={toggleMuted}
+              hitSlop={10}
               accessibilityLabel={muted ? 'Turn sound on' : 'Mute'}
-              style={{ position: 'absolute', right: 12, bottom: 12, backgroundColor: colors.overlay, borderRadius: 16, padding: 7 }}
+              style={{ position: 'absolute', right: 12, bottom: 12, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 14, width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}
             >
-              <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={16} color="#fff" />
+              <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={14} color="#fff" />
             </Pressable>
           ) : null}
-          <View style={{ position: 'absolute', left: 12, top: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 6, right: 12 }}>
-            {post.tags.slice(0, 3).map((t) => (
-              <Pressable
-                key={t}
-                onPress={() => onPressTag(t)}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5 }}
-              >
-                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colorForSlug(t) }} />
-                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.ink }}>{labelForSlug(t)}</Text>
-              </Pressable>
-            ))}
-          </View>
         </View>
       </Pressable>
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, paddingTop: space.md, gap: space.lg }}>
-        <Pressable onPress={() => void e.toggleLike().catch(report)} hitSlop={8} accessibilityLabel={e.liked ? 'Unlike' : 'Like'} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Ionicons name={e.liked ? 'heart' : 'heart-outline'} size={25} color={e.liked ? colors.accent : colors.ink} />
-          <Text style={{ fontWeight: '700', color: colors.ink }}>{compactNumber(e.likes)}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, paddingTop: 10, gap: 16 }}>
+        <Pressable onPress={() => void e.toggleLike().catch(report)} hitSlop={8} accessibilityLabel={e.liked ? 'Unlike' : 'Like'}>
+          <Ionicons name={e.liked ? 'heart' : 'heart-outline'} size={27} color={e.liked ? '#ED4956' : colors.ink} />
         </Pressable>
-        <Pressable onPress={openComments} hitSlop={8} accessibilityLabel="Comments" style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Ionicons name="chatbubble-outline" size={22} color={colors.ink} />
-          <Text style={{ fontWeight: '700', color: colors.ink }}>{compactNumber(e.commentCount)}</Text>
+        <Pressable onPress={openComments} hitSlop={8} accessibilityLabel="Comments">
+          <Ionicons name="chatbubble-outline" size={24} color={colors.ink} style={{ transform: [{ scaleX: -1 }] }} />
         </Pressable>
         <Pressable onPress={() => void e.share().catch(() => {})} hitSlop={8} accessibilityLabel="Share">
-          <Ionicons name="paper-plane-outline" size={22} color={colors.ink} />
+          <Ionicons name="paper-plane-outline" size={24} color={colors.ink} />
         </Pressable>
         <View style={{ flex: 1 }} />
         <Pressable onPress={() => void e.toggleSave().catch(report)} hitSlop={8} accessibilityLabel={e.saved ? 'Remove from saved' : 'Save'}>
-          <Ionicons name={e.saved ? 'bookmark' : 'bookmark-outline'} size={22} color={e.saved ? colors.accent : colors.ink} />
+          <Ionicons name={e.saved ? 'bookmark' : 'bookmark-outline'} size={24} color={colors.ink} />
         </Pressable>
       </View>
 
-      <Text style={[type.body, { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.md }]} numberOfLines={3}>
-        <Text style={{ fontWeight: '700' }}>{post.user} </Text>
-        {post.caption}
-      </Text>
+      <View style={{ paddingHorizontal: space.md, paddingTop: 8, gap: 4 }}>
+        {e.likes > 0 ? (
+          <Text style={{ fontWeight: '700', fontSize: 14, color: colors.ink }}>
+            {compactNumber(e.likes)} {e.likes === 1 ? 'like' : 'likes'}
+          </Text>
+        ) : null}
+        <Text style={{ fontSize: 14, lineHeight: 19, color: colors.ink }} numberOfLines={expanded ? undefined : 2} onPress={() => setExpanded(true)}>
+          <Text style={{ fontWeight: '700' }}>{post.user} </Text>
+          {post.caption}
+          {post.tags.length > 0 ? ' ' : ''}
+          {post.tags.map((t) => (
+            <Text key={t} style={{ color: '#00376B' }} onPress={() => onPressTag(t)}>
+              #{hashtagForSlug(t)}{' '}
+            </Text>
+          ))}
+        </Text>
+        {e.commentCount > 0 ? (
+          <Text onPress={openComments} style={{ fontSize: 14, color: colors.inkMuted }}>
+            View {e.commentCount === 1 ? '1 comment' : `all ${e.commentCount} comments`}
+          </Text>
+        ) : (
+          <Text onPress={openComments} style={{ fontSize: 14, color: colors.inkMuted }}>
+            Add a comment…
+          </Text>
+        )}
+        <Text style={{ fontSize: 11, color: colors.inkMuted, marginTop: 2 }}>{ago(post.createdAt)}</Text>
+      </View>
 
-      <CommentsSheet
-        visible={commentsOpen}
-        onClose={() => setCommentsOpen(false)}
-        comments={e.comments}
-        loading={e.commentsLoading}
-        onSubmit={e.addComment}
-        onDelete={e.deleteComment}
-      />
+      <CommentsSheet visible={commentsOpen} onClose={() => setCommentsOpen(false)} comments={e.comments} loading={e.commentsLoading} onSubmit={e.addComment} onDelete={e.deleteComment} />
     </View>
   )
 }
+
+export default memo(PostCard)

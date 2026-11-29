@@ -1,7 +1,7 @@
-import { useEvent } from 'expo'
-import { useVideoPlayer, VideoView } from 'expo-video'
-import { useEffect } from 'react'
-import { Image, StyleProp, StyleSheet, View, ViewStyle } from 'react-native'
+import { useVideoPlayer, VideoView, type VideoContentFit } from 'expo-video'
+import { useEffect, useState } from 'react'
+import { Image } from 'expo-image'
+import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native'
 
 type Props = {
   uri: string
@@ -10,8 +10,9 @@ type Props = {
   isLooping?: boolean
   isMuted?: boolean
   nativeControls?: boolean
-  /** Shown over the video while it isn't playing. */
+  /** Shown until the first frame is on screen, so there's never a black flash. */
   posterUri?: string
+  contentFit?: VideoContentFit
 }
 
 /**
@@ -26,13 +27,15 @@ export default function VideoPlayer({
   isMuted = false,
   nativeControls = false,
   posterUri,
+  contentFit = 'cover',
 }: Props) {
-  const player = useVideoPlayer(uri, (p) => {
+  // Cache remote videos on disk so reopening a post (feed -> reels) starts instantly.
+  const player = useVideoPlayer(uri.startsWith('http') ? { uri, useCaching: true } : uri, (p) => {
     p.loop = isLooping
     p.muted = isMuted
   })
 
-  const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing })
+  const [firstFrame, setFirstFrame] = useState(false)
 
   // expo-video players are imperative objects; setting their props is the documented API.
   useEffect(() => {
@@ -59,11 +62,12 @@ export default function VideoPlayer({
       <VideoView
         player={player}
         style={StyleSheet.absoluteFill}
-        contentFit="cover"
+        contentFit={contentFit}
         nativeControls={nativeControls}
+        onFirstFrameRender={() => setFirstFrame(true)}
       />
-      {posterUri && !isPlaying ? (
-        <Image source={{ uri: posterUri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      {posterUri && !firstFrame ? (
+        <Image source={{ uri: posterUri }} style={StyleSheet.absoluteFill} contentFit="cover" />
       ) : null}
     </View>
   )

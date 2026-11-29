@@ -4,6 +4,7 @@ import { Chip, EmptyState, Pill } from '@/components/ui/kit'
 import { useAuth } from '@/context/AuthContext'
 import { useSkills } from '@/context/SkillsContext'
 import { useFeed } from '@/hooks/useFeed'
+import type { SkillPost } from '@/lib/learning'
 import { colors, space, type } from '@/styles/theme'
 import { useIsFocused, useRouter } from 'expo-router'
 import { useCallback, useMemo, useState } from 'react'
@@ -35,6 +36,10 @@ export default function Home() {
     if (first) setActiveId(first)
   }, [])
 
+  const openPost = useCallback((p: SkillPost) => router.push({ pathname: '/reel/[id]', params: { id: p.id, tag } }), [router, tag])
+  const openUser = useCallback((p: SkillPost) => router.push(`/user/${encodeURIComponent(p.user)}`), [router])
+  const openTag = useCallback((t: string) => router.push(`/skill/${t}`), [router])
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true)
     await refresh()
@@ -42,15 +47,15 @@ export default function Home() {
   }, [refresh])
 
   const header = (
-    <View style={{ gap: space.lg, paddingBottom: space.lg }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg }}>
+    <View style={{ gap: space.sm, paddingBottom: space.sm, borderBottomWidth: 0.5, borderBottomColor: colors.border, marginBottom: space.xs }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.md, paddingVertical: 2 }}>
         <Chip label="For you" icon="sparkles" selected={tag === 'all'} onPress={() => setTag('all')} />
         {chips.map((t) => (
           <Chip key={t} label={labelForSlug(t)} color={colorForSlug(t)} selected={tag === t} onPress={() => setTag(tag === t ? 'all' : t)} />
         ))}
       </ScrollView>
       {tag === 'all' ? (
-        <View style={{ paddingHorizontal: space.lg }}>
+        <View style={{ paddingHorizontal: space.md }}>
           <MentorCard signals={signals} practised={[]} compact />
         </View>
       ) : null}
@@ -61,9 +66,9 @@ export default function Home() {
   )
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.bg }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.lg, paddingVertical: space.sm, gap: space.sm }}>
-        <Text style={{ fontFamily: type.hero.fontFamily, fontSize: 30, fontWeight: '700', color: colors.ink, letterSpacing: -0.5 }}>unfold</Text>
+    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.surface }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space.md, paddingVertical: 6, gap: space.sm }}>
+        <Text style={{ fontFamily: type.hero.fontFamily, fontSize: 28, fontWeight: '700', color: colors.ink, letterSpacing: -0.5 }}>unfold</Text>
         {demo ? <Pill label="DEMO" tone="gold" /> : null}
       </View>
       <FlatList
@@ -71,13 +76,7 @@ export default function Home() {
         keyExtractor={(p) => p.id}
         ListHeaderComponent={header}
         renderItem={({ item }) => (
-          <PostCard
-            post={item}
-            active={focused && activeId === item.id}
-            onOpen={() => router.push({ pathname: '/reel/[id]', params: { id: item.id, tag } })}
-            onPressUser={() => router.push(`/user/${encodeURIComponent(item.user)}`)}
-            onPressTag={(t) => router.push(`/skill/${t}`)}
-          />
+          <PostCard post={item} active={focused && activeId === item.id} onOpen={openPost} onPressUser={openUser} onPressTag={openTag} />
         )}
         ListEmptyComponent={
           loading ? (
@@ -95,7 +94,9 @@ export default function Home() {
         onViewableItemsChanged={onViewable}
         viewabilityConfig={VIEWABILITY}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
-        contentContainerStyle={{ paddingBottom: space.xxl }}
+        contentContainerStyle={{ paddingBottom: space.xl }}
+        windowSize={5}
+        removeClippedSubviews
         showsVerticalScrollIndicator={false}
       />
     </SafeAreaView>

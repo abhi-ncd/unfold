@@ -28,6 +28,23 @@ export function MentorCard({ signals, practised, compact }: { signals: RankingSi
     else router.push(`/skill/${slug}`)
   }
 
+  if (compact) {
+    const p = picks[0]
+    return (
+      <Pressable
+        onPress={() => open(p.slug)}
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space.sm, backgroundColor: colors.plumSoft, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: 9, opacity: pressed ? 0.8 : 1 })}
+      >
+        <Ionicons name="sparkles" size={15} color={colors.plum} />
+        <Text style={{ flex: 1, fontSize: 13, color: colors.plum }} numberOfLines={1}>
+          <Text style={{ fontWeight: '800' }}>Learn {labelForSlug(p.slug).toLowerCase()} next</Text>
+          {p.because ? ` · close to ${labelForSlug(p.because).toLowerCase()}` : ''}
+        </Text>
+        <Ionicons name="chevron-forward" size={15} color={colors.plum} />
+      </Pressable>
+    )
+  }
+
   return (
     <View style={{ backgroundColor: colors.plum, borderRadius: radius.xl, padding: space.lg, gap: space.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>

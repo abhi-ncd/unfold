@@ -36,7 +36,11 @@ export default function Reels() {
     if (first) setActiveId(first)
   }, [])
 
-  const ready = !loading && (inFeed || single !== null || posts.length > 0)
+  // Opening from the feed uses the cached feed, so this is ready on the first frame.
+  const openUser = useCallback((p: SkillPost) => router.push(`/user/${encodeURIComponent(p.user)}`), [router])
+  const openTag = useCallback((t: string) => router.push(`/skill/${t}`), [router])
+
+  const ready = inFeed || single !== null || (!loading && posts.length >= 0)
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.night }}>
@@ -58,15 +62,10 @@ export default function Reels() {
           getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
           windowSize={3}
           renderItem={({ item }) => (
-            <ReelCard
-              post={item}
-              height={height}
-              bottomInset={insets.bottom}
-              active={activeId === item.id}
-              onPressUser={() => router.push(`/user/${encodeURIComponent(item.user)}`)}
-              onPressTag={(t) => router.push(`/skill/${t}`)}
-            />
+            <ReelCard post={item} height={height} topInset={insets.top} bottomInset={insets.bottom} active={activeId === item.id} onPressUser={openUser} onPressTag={openTag} />
           )}
+          initialNumToRender={1}
+          maxToRenderPerBatch={2}
           onViewableItemsChanged={onViewable}
           viewabilityConfig={VIEWABILITY}
         />

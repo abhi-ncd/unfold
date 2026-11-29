@@ -8,6 +8,9 @@ import { useLoader } from './useLoader'
 
 type FeedData = { posts: SkillPost[]; signals: RankingSignals }
 
+/** Last loaded feed per user, so reels and other screens open instantly while it refreshes. */
+const cache = new Map<string, FeedData>()
+
 /**
  * The ranked feed. `tag` filters to one skill ('all' for everything), `query`
  * filters by user, caption or skill. Never substitutes sample posts for real ones.
@@ -18,10 +21,14 @@ export function useFeed(tag: string | 'all' = 'all', query = '') {
 
   const load = useCallback(async (): Promise<FeedData> => {
     const [posts, signals] = await Promise.all([fetchFeedPosts(), fetchSignals(userId).catch(() => EMPTY_SIGNALS)])
-    return { posts: rankPosts(posts, signals), signals }
+    const data = { posts: rankPosts(posts, signals), signals }
+    cache.set(userId ?? 'anon', data)
+    return data
   }, [userId])
 
-  const { data, loading, error, refresh } = useLoader<FeedData>(load, { posts: [], signals: EMPTY_SIGNALS }, ['posts'], false)
+  const cached = cache.get(userId ?? 'anon')
+
+  const { data, loading, error, refresh } = useLoader<FeedData>(load, cached ?? { posts: [], signals: EMPTY_SIGNALS }, ['posts'], false)
 
   const posts = useMemo(
     () =>
@@ -31,5 +38,5 @@ export function useFeed(tag: string | 'all' = 'all', query = '') {
     [data.posts, tag, query, labelForSlug]
   )
 
-  return { posts, allPosts: data.posts, signals: data.signals, loading, error, refresh }
+  return { posts, allPosts: data.posts, signals: data.signals, loading: loading && !cached, error, refresh }
 }

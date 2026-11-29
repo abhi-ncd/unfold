@@ -58,3 +58,9 @@ export function compactNumber(n: number): string {
   if (n < 1_000_000) return `${Math.round(n / 1000)}k`
   return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
 }
+
+/** "3h ago", or "just now". */
+export function ago(input: string | Date): string {
+  const t = timeAgo(input)
+  return t === 'just now' ? t : `${t} ago`
+}
